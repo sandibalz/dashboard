@@ -210,6 +210,15 @@ async function msToken() {
   if (!acct) throw new Error('not signed in on this browser');
   return (await pca.acquireTokenSilent({ scopes: ['Files.ReadWrite'], account: acct })).accessToken;
 }
+async function logPair(pc) {
+  try {
+    const st = await pc.getStats(), by = {}; st.forEach((r) => { by[r.id] = r; });
+    const d = (r) => { const l = by[r.localCandidateId] || {}, m = by[r.remoteCandidateId] || {}; return `local ${l.candidateType}/${l.protocol}/${l.address || l.ip || '?'} <-> remote ${m.candidateType}/${m.protocol}/${m.address || m.ip || '?'}`; };
+    let any = false, k = 0;
+    st.forEach((r) => { if (r.type === 'candidate-pair' && (r.nominated || r.selected) && r.state === 'succeeded') { any = true; dlog('selected pair: ' + d(r) + '; rtt ' + (r.currentRoundTripTime ?? '?')); } });
+    if (!any) st.forEach((r) => { if (r.type === 'candidate-pair' && k++ < 12) dlog('pair ' + r.state + ': ' + d(r)); });
+  } catch (e) { dlog('pair stats failed: ' + e.message); }
+}
 async function diagAndSave(n, reason) {
   const snap = DLOG.slice(); let host = null;
   try {
@@ -221,7 +230,7 @@ async function diagAndSave(n, reason) {
     }
     const d = new Date(), z = (x) => String(x).padStart(2, '0');
     const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
-    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1116c; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
+    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1129a; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
       host ? `--- host log (extension ${host.ver}; times are UTC on the host) ---` : '--- host log: NO REPLY within 3 s (the relay or the host did not answer the request) ---', ...(host ? host.lines : [])].join('\n');
     const tok = await msToken();
     const path = `/Documents/Remote-Chrome/logs/remote-${stamp}-${n || 'x'}.txt`;
@@ -313,7 +322,7 @@ async function connect(n) {
   const c = cur = { name: n, pc, dc: null, sid, ws: s.ws, ready: false };
   document.querySelectorAll('.host').forEach((b) => b.classList.toggle('cur', b.id === 'h-' + n));
   const dc = c.dc = pc.createDataChannel('ctl', { ordered: true });
-  dc.onopen = () => { dlog('data channel open'); c.ready = true; sendQ(); onConnected(); hostSeq = null; setTimeout(() => { rpc('clipget', { peek: true }).then((r) => { hostSeq = r.seq; dlog('clipboard: helper answered, ready'); }, (e) => dlog('clipboard: NOT available on this host (' + e.message + ')')); }, 2500); setTimeout(() => { rpc('hostinfo').then((r) => dlog('hostinfo: extension ' + r.ver + ', audio tracks ' + r.aud + ', video tracks ' + r.vid + (r.atrState ? ', audio ' + r.atrState : '') + (r.audNote ? ', audio error: ' + r.audNote : '')), (e) => dlog('hostinfo failed: ' + e.message + ' (host extension is old or does not know hostinfo)')); }, 500); };
+  dc.onopen = () => { dlog('data channel open'); setTimeout(async () => { if (cur === c) { await logPair(pc); diagAndSave(n, 'success'); } }, 5000); c.ready = true; sendQ(); onConnected(); hostSeq = null; setTimeout(() => { rpc('clipget', { peek: true }).then((r) => { hostSeq = r.seq; dlog('clipboard: helper answered, ready'); }, (e) => dlog('clipboard: NOT available on this host (' + e.message + ')')); }, 2500); setTimeout(() => { rpc('hostinfo').then((r) => dlog('hostinfo: extension ' + r.ver + ', audio tracks ' + r.aud + ', video tracks ' + r.vid + (r.atrState ? ', audio ' + r.atrState : '') + (r.audNote ? ', audio error: ' + r.audNote : '')), (e) => dlog('hostinfo failed: ' + e.message + ' (host extension is old or does not know hostinfo)')); }, 500); };
   dc.onmessage = onDc;
   dc.onclose = () => { if (cur === c) { show('Connection closed.', true); disconnect(true); } };
   const tr = pc.addTransceiver('video', { direction: 'recvonly' });
@@ -341,8 +350,8 @@ async function connect(n) {
   await pc.setLocalDescription(offer);
   const ts = Date.now();
   s.ws.send(JSON.stringify({ t: 'offer', sid, ts, sdp: offer.sdp, sig: await RC.sign(`offer|${sid}|${ts}|${offer.sdp}`) }));
-  dlog(`offer sent [page build 1116c, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
-  c.timeout = setTimeout(() => { if (cur === c && !c.ready) { dlog('TIMEOUT: no data channel after 20 s; ws state ' + s.ws.readyState + ', ice ' + pc.iceConnectionState + ', pc ' + pc.connectionState + ', remoteDesc ' + !!pc.remoteDescription); show('No answer from ' + n + '. Saving the log…', true); disconnect(true); diagAndSave(n, 'timeout'); } }, 20000);
+  dlog(`offer sent [page build 1129a, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
+  c.timeout = setTimeout(() => { if (cur === c && !c.ready) { dlog('TIMEOUT: no data channel after 20 s; ws state ' + s.ws.readyState + ', ice ' + pc.iceConnectionState + ', pc ' + pc.connectionState + ', remoteDesc ' + !!pc.remoteDescription); show('No answer from ' + n + '. Saving the log…', true); logPair(pc).finally(() => { disconnect(true); diagAndSave(n, 'timeout'); }); } }, 20000);
 }
 // Signals are handled strictly one after another, and ICE candidates wait until the answer is applied
 // (they arrive in the same instant as the answer; adding them early makes the browser drop them).
