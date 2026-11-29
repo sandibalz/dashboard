@@ -231,14 +231,14 @@ async function diagAndSave(n, reason) {
     }
     const d = new Date(), z = (x) => String(x).padStart(2, '0');
     const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
-    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1129b; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
+    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1129c; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
       host ? `--- host log (extension ${host.ver}; times are UTC on the host) ---` : '--- host log: NO REPLY within 3 s (the relay or the host did not answer the request) ---', ...(host ? host.lines : [])].join('\n');
     const tok = await msToken();
     const path = `/Documents/Remote-Chrome/logs/remote-${stamp}-${n || 'x'}.txt`;
     const r = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:' + path.split('/').map(encodeURIComponent).join('/') + ':/content', { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'text/plain' }, body: txt });
     if (!r.ok) throw new Error('OneDrive said ' + r.status);
-    dlog('log saved: ' + path + (host ? ' (with host log)' : ' (host did not answer)')); show('Log saved to OneDrive' + (host ? '' : ' (host did not answer)') + '.', !host);
-  } catch (e) { dlog('log save failed: ' + e.message); show('Could not save the log: ' + e.message, true); }
+    dlog('log saved: ' + path + (host ? ' (with host log)' : ' (host did not answer)')); if (reason !== 'success') show('Log saved to OneDrive' + (host ? '' : ' (host did not answer)') + '.', !host);
+  } catch (e) { dlog('log save failed: ' + e.message); if (reason !== 'success') show('Could not save the log: ' + e.message, true); }
 }
 async function autoKey() {
   show('Getting the key from your Microsoft sign-in…');
@@ -351,7 +351,7 @@ async function connect(n) {
   await pc.setLocalDescription(offer);
   const ts = Date.now();
   s.ws.send(JSON.stringify({ t: 'offer', sid, ts, sdp: offer.sdp, sig: await RC.sign(`offer|${sid}|${ts}|${offer.sdp}`) }));
-  dlog(`offer sent [page build 1129b, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
+  dlog(`offer sent [page build 1129c, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
   c.timeout = setTimeout(() => { if (cur === c && !c.ready) { dlog('TIMEOUT: no data channel after 20 s; ws state ' + s.ws.readyState + ', ice ' + pc.iceConnectionState + ', pc ' + pc.connectionState + ', remoteDesc ' + !!pc.remoteDescription); show('No answer from ' + n + '. Saving the log…', true); logPair(pc).finally(() => { disconnect(true); diagAndSave(n, 'timeout'); }); } }, 20000);
 }
 // Signals are handled strictly one after another, and ICE candidates wait until the answer is applied
