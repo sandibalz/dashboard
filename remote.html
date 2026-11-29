@@ -210,6 +210,7 @@ async function msToken() {
   if (!acct) throw new Error('not signed in on this browser');
   return (await pca.acquireTokenSilent({ scopes: ['Files.ReadWrite'], account: acct })).accessToken;
 }
+function cdesc(c) { const p = String(c).split(' '); return (p[2] || '?') + ' ' + (p[4] || '?') + ':' + (p[5] || '?'); }
 async function logPair(pc) {
   try {
     const st = await pc.getStats(), by = {}; st.forEach((r) => { by[r.id] = r; });
@@ -230,7 +231,7 @@ async function diagAndSave(n, reason) {
     }
     const d = new Date(), z = (x) => String(x).padStart(2, '0');
     const stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
-    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1129a; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
+    const txt = [`Remote-Chrome viewer log (${reason}) ${d.toString()}`, `host: ${n || '(none)'}; page build 1129b; ua ${navigator.userAgent}`, '', '--- viewer log ---', ...snap, '',
       host ? `--- host log (extension ${host.ver}; times are UTC on the host) ---` : '--- host log: NO REPLY within 3 s (the relay or the host did not answer the request) ---', ...(host ? host.lines : [])].join('\n');
     const tok = await msToken();
     const path = `/Documents/Remote-Chrome/logs/remote-${stamp}-${n || 'x'}.txt`;
@@ -337,7 +338,7 @@ async function connect(n) {
     if ($('#v').srcObject !== ms) $('#v').srcObject = ms;
     $('#v').play().catch(() => {});
   };
-  pc.onicecandidate = (e) => { if (e.candidate) { const ty = (e.candidate.candidate.match(/ typ (\w+)/) || [])[1]; dlog('local ice ' + ty); s.ws.send(JSON.stringify({ t: 'ice', sid, c: e.candidate.toJSON() })); } else dlog('local ice gathering done'); };
+  pc.onicecandidate = (e) => { if (e.candidate) { const ty = (e.candidate.candidate.match(/ typ (\w+)/) || [])[1]; dlog('local ice ' + ty + ' ' + cdesc(e.candidate.candidate)); s.ws.send(JSON.stringify({ t: 'ice', sid, c: e.candidate.toJSON() })); } else dlog('local ice gathering done'); };
   pc.oniceconnectionstatechange = () => dlog('ice state ' + pc.iceConnectionState);
   pc.onicegatheringstatechange = () => dlog('gathering ' + pc.iceGatheringState);
   pc.onconnectionstatechange = () => {
@@ -350,7 +351,7 @@ async function connect(n) {
   await pc.setLocalDescription(offer);
   const ts = Date.now();
   s.ws.send(JSON.stringify({ t: 'offer', sid, ts, sdp: offer.sdp, sig: await RC.sign(`offer|${sid}|${ts}|${offer.sdp}`) }));
-  dlog(`offer sent [page build 1129a, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
+  dlog(`offer sent [page build 1129b, audio m-line ${/^m=audio/m.test(offer.sdp) ? 'yes' : 'NO'}], sdp ${offer.sdp.length} bytes, video codecs: ${[...new Set((offer.sdp.match(/a=rtpmap:\d+ (H264|VP8|VP9|AV1)/g) || []).map((x) => x.split(' ')[1]))].join(',')}`);
   c.timeout = setTimeout(() => { if (cur === c && !c.ready) { dlog('TIMEOUT: no data channel after 20 s; ws state ' + s.ws.readyState + ', ice ' + pc.iceConnectionState + ', pc ' + pc.connectionState + ', remoteDesc ' + !!pc.remoteDescription); show('No answer from ' + n + '. Saving the log…', true); logPair(pc).finally(() => { disconnect(true); diagAndSave(n, 'timeout'); }); } }, 20000);
 }
 // Signals are handled strictly one after another, and ICE candidates wait until the answer is applied
@@ -362,7 +363,7 @@ function onSignal(m) {
 async function handleSignal(c, m) {
   if (cur !== c) return;
   if (m.t === 'ice' && m.sid === c.sid) {
-    dlog('remote ice ' + (((m.c && m.c.candidate) || '').match(/ typ (\w+)/) || [])[1]);
+    dlog('remote ice ' + (((m.c && m.c.candidate) || '').match(/ typ (\w+)/) || [])[1] + ' ' + cdesc((m.c && m.c.candidate) || ''));
     if (c.pc.remoteDescription) await c.pc.addIceCandidate(m.c).catch((e) => dlog('addIce failed: ' + e.message));
     else (c.pendIce || (c.pendIce = [])).push(m.c);
   } else if (m.t === 'answer' && m.sid === c.sid) {
