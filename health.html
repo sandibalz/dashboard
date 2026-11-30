@@ -553,7 +553,7 @@ async function loadAny(file, onProgress) {
    Opened as a file on your computer: the summary is kept in this browser.
    Served over https (GitHub Pages): nothing is kept in the browser. The summary lives in your
    OneDrive behind the Microsoft sign-in (section 4b), the same way the Collector Overview page works. */
-const PAGE_VERSION = '2026-11-07c';                       // bump on every change, same habit as the Overview page; shown next to the title
+const PAGE_VERSION = '2026-11-29a';                       // bump on every change, same habit as the Overview page; shown next to the title
 const CLOUD = location.protocol === 'https:';
 const KEY = 'healthlog.summary.v1';
 const Store = {
@@ -566,7 +566,7 @@ const Store = {
 /* ---------- 4b. cloud: Microsoft sign-in + OneDrive (only used when served over https) ----------
    Same Entra app and MSAL version as the Collector Overview page (sandibalz.github.io/dashboard).
    The page is public code and holds no data; the summary is one JSON file in OneDrive. */
-const CLIENT_ID = tryDo(() => localStorage.getItem('co.clientId')) || '1ee77fca-2582-4c3d-a13a-84f3ce009772';
+const CLIENT_ID = tryDo(() => String(localStorage.getItem('co.clientId') || '').replace(/^"+|"+$/g, '').trim()) || '1ee77fca-2582-4c3d-a13a-84f3ce009772';   // the Overview page saves it JSON-quoted ("id"), so strip the quotes
 const SCOPES = ['Files.ReadWrite', 'User.Read'];
 const CLOUD_FILE = 'Documents/health-log/health-summary.json';     // keep OUT of the shared Collector-App folder
 const REDIRECT = location.origin + location.pathname.replace(/\/health$/, '/health.html');   // must be registered in Entra (SPA)
