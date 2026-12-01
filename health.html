@@ -553,7 +553,7 @@ async function loadAny(file, onProgress) {
    Opened as a file on your computer: the summary is kept in this browser.
    Served over https (GitHub Pages): nothing is kept in the browser. The summary lives in your
    OneDrive behind the Microsoft sign-in (section 4b), the same way the Collector Overview page works. */
-const PAGE_VERSION = '2026-11-29a';                       // bump on every change, same habit as the Overview page; shown next to the title
+const PAGE_VERSION = '2026-12-01a';                       // bump on every change, same habit as the Overview page; shown next to the title
 const CLOUD = location.protocol === 'https:';
 const KEY = 'healthlog.summary.v1';
 const Store = {
@@ -1043,7 +1043,7 @@ const ROUTES = {        // #<name> opens one screen (bookmarkable); no hash = th
 function routeFromHash() { const h = location.hash.replace(/^#/, ''); return h === 'favorites' ? 'fav' : ROUTES[h] ? h : 'home'; }
 S.view = routeFromHash();
 S.fav = {draft: null};
-S.food = {target: 'day', editFav: null, day: today(), results: null, busy: false, err: '', keyHint: false, pick: null, manual: false, save: '', tm: 0};
+S.food = {target: 'day', editFav: null, copyFav: null, day: today(), results: null, busy: false, err: '', keyHint: false, pick: null, manual: false, save: '', tm: 0};
 
 const normalizeF = j => { const a = x => Array.isArray(x) ? x : []; return {v: 1, entries: a(j && j.entries), favs: a(j && j.favs), tomb: a(j && j.tomb), favTomb: a(j && j.favTomb), weights: a(j && j.weights), tmRuns: a(j && j.tmRuns), tmPresets: a(j && j.tmPresets), tmSeeded: !!(j && j.tmSeeded), cups: j && j.cups && typeof j.cups === 'object' && !Array.isArray(j.cups) ? j.cups : {}, cfg: j && j.cfg && typeof j.cfg === 'object' && !Array.isArray(j.cfg) ? j.cfg : {}}; };
 function mergeF(a, b) {                                   // two devices may both have added things: keep both, honor deletes
@@ -1133,10 +1133,10 @@ function pickHTML() {
       : `<div class="frow"><button class="btn solid" data-fa="favonly">Save as favorite</button><button class="lnk" data-fa="cancel">Cancel</button></div>`}</div>`;
 }
 function manualHTML() {
-  const mode = S.food.manual, fav = mode === 'fav', drf = mode === 'draft', ef = fav && S.food.editFav ? F.favs.find(x => x.id === S.food.editFav) : null, v = (k, d = '') => ef && ef[k] != null ? esc(ef[k]) : d;
-  return `<form id="manualform" class="pick">${fav ? `<div class="frow"><b>${ef ? 'Edit favorite' : 'New favorite'}</b><small class="meta">numbers for ONE serving; nothing is logged</small></div>` : drf ? '<div class="frow"><b>Add an item to this meal</b></div>' : ''}<div class="frow"><input name="name" class="in wide" placeholder="${fav ? 'Name, e.g. Black coffee' : 'What you ate'}" value="${v('name')}" required aria-label="Food name">${fav || drf ? `<input name="amt" class="in" placeholder="${drf ? 'Amount, e.g. 1 slice' : 'One serving, e.g. 1 cup'}" value="${v('amt')}" aria-label="Amount" style="width:170px">` : ''}<input name="kcal" class="in num" type="number" min="0" step="any" placeholder="Cal" value="${v('kcal')}" required aria-label="Calories"></div>
+  const mode = S.food.manual, fav = mode === 'fav', drf = mode === 'draft', ef = fav && S.food.editFav ? F.favs.find(x => x.id === S.food.editFav) : null, cf = fav && !ef && S.food.copyFav ? F.favs.find(x => x.id === S.food.copyFav) : null, src = ef || cf, v = (k, d = '') => src && src[k] != null ? esc(k === 'name' && cf ? src[k] + ' (copy)' : src[k]) : d;
+  return `<form id="manualform" class="pick">${fav ? `<div class="frow"><b>${ef ? 'Edit favorite' : cf ? 'Copy of “' + esc(cf.name) + '” (saves as a new favorite)' : 'New favorite'}</b><small class="meta">numbers for ONE serving; nothing is logged</small></div>` : drf ? '<div class="frow"><b>Add an item to this meal</b></div>' : ''}<div class="frow"><input name="name" class="in wide" placeholder="${fav ? 'Name, e.g. Black coffee' : 'What you ate'}" value="${v('name')}" required aria-label="Food name">${fav || drf ? `<input name="amt" class="in" placeholder="${drf ? 'Amount, e.g. 1 slice' : 'One serving, e.g. 1 cup'}" value="${v('amt')}" aria-label="Amount" style="width:170px">` : ''}<input name="kcal" class="in num" type="number" min="0" step="any" placeholder="Cal" value="${v('kcal')}" required aria-label="Calories"></div>
     <div class="frow"><input name="p" class="in num" type="number" min="0" step="any" placeholder="Protein g" value="${v('p')}" aria-label="Protein grams"><input name="c" class="in num" type="number" min="0" step="any" placeholder="Carbs g" value="${v('c')}" aria-label="Carbs grams"><input name="f" class="in num" type="number" min="0" step="any" placeholder="Fat g" value="${v('f')}" aria-label="Fat grams">
-    ${drf ? '' : `<select name="meal" class="in" aria-label="${fav ? 'Usual meal' : 'Meal'}">${MEALS.map(m => `<option${m === (ef && ef.meal ? ef.meal : mealFor(nowHM())) ? ' selected' : ''}>${m}</option>`).join('')}</select>`}</div>
+    ${drf ? '' : `<select name="meal" class="in" aria-label="${fav ? 'Usual meal' : 'Meal'}">${MEALS.map(m => `<option${m === (src && src.meal ? src.meal : mealFor(nowHM())) ? ' selected' : ''}>${m}</option>`).join('')}</select>`}</div>
     ${fav || drf ? '' : '<div class="frow"><label><input type="checkbox" name="fav"> Save to favorites</label></div>'}
     <div class="frow"><button class="btn solid" type="submit">${fav ? 'Save favorite' : drf ? 'Add item' : 'Add'}</button><button class="lnk" type="button" data-fa="cancel">Cancel</button></div></form>`;
 }
@@ -1169,7 +1169,7 @@ const favsHTML = () => `<div class="favs"><span class="meta">Favorites</span>${F
 
 function foodPaintAll() {
   const h = $('#foodhost'); if (!h || !M) return;
-  Object.assign(S.food, {target: 'day', pick: null, manual: false, results: null, editFav: null, err: ''});
+  Object.assign(S.food, {target: 'day', pick: null, manual: false, results: null, editFav: null, copyFav: null, err: ''});
   h.innerHTML = `<div class="daynav"><button class="btn" data-fa="dayprev" aria-label="Previous day">‹</button><input type="date" id="fooddate" value="${S.food.day}" aria-label="Food log day"><button class="btn" data-fa="daynext" aria-label="Next day">›</button><button class="lnk" data-fa="daytoday">Today</button></div>
     <div id="foodday"></div>
     <div class="foodadd"><form id="foodform" class="frow"><input id="foodq" class="in" type="search" placeholder="Search foods, or type a barcode number" aria-label="Search foods" autocomplete="off"><button class="btn solid" type="submit">Search</button><button class="btn" type="button" data-fa="scan">Scan barcode</button><button class="btn" type="button" data-fa="photo">Photo of label</button><button class="lnk" type="button" data-fa="manual">Enter calories myself</button></form><div id="foodres"></div><p class="meta" style="margin:6px 0 0">${gemHTML()}</p></div>
@@ -1547,7 +1547,7 @@ function manualAdd(fd) {
     const i = F.favs.findIndex(x => x.id === f.id);
     F.favs = F.favs.filter(x => x.id === f.id || favKey(x) !== favKey(f));
     if (i >= 0) F.favs[F.favs.findIndex(x => x.id === f.id)] = f; else F.favs.push(f);
-    S.food.manual = false; S.food.editFav = null; foodPaintRes(); foodPaintFavs(); return foodDirty();
+    S.food.manual = false; S.food.editFav = null; S.food.copyFav = null; foodPaintRes(); foodPaintFavs(); return foodDirty();
   }
   const e = {id: uid(), d: day, t: timeFor(day, meal), meal, name, amt: '', kcal: rnd(kcal), p: n('p'), c: n('c'), f: n('f'), src: 'typed'};
   if (fd.get('fav')) addFav(e);
@@ -1724,7 +1724,7 @@ function foodAct(a, ds) {
     case 'gemkey': { const k = window.prompt('Paste your free Google Gemini API key (create it at aistudio.google.com/apikey). It is kept in your OneDrive food log, never in the page:'); if (k && k.trim()) { F.cfg = {...F.cfg, geminiKey: k.trim(), t: Date.now()}; foodDirty(); fs.err = 'Gemini key saved. Tap Photo of label.'; foodPaintRes(); gemPaint(); } return; }
     case 'scanstop': scanClose(); return;
     case 'manual': scanClose(); fs.manual = true; fs.pick = null; fs.err = ''; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) n.focus(); } return;
-    case 'cancel': fs.manual = false; fs.pick = null; fs.editFav = null; foodPaintRes(); return;
+    case 'cancel': fs.manual = false; fs.pick = null; fs.editFav = null; fs.copyFav = null; foodPaintRes(); return;
     case 'pick': return startPick(fs.results[+ds.i]);
     case 'addpick': return addFromPick(false);
     case 'favonly': return addFromPick(true);
@@ -1755,7 +1755,12 @@ function foodAct(a, ds) {
     case 'favedit': {
       const f = F.favs[+ds.i]; if (!f) return;
       if (f.items) { S.fav.draft = {id: f.id, name: f.name, meal: f.meal || 'Lunch', recipe: typeof f.recipe === 'string' && !/^recipes\\/.test(f.recipe) ? f.recipe : '', servings: f.servings || 0, items: f.items.map(x => ({...x}))}; render(); window.scrollTo(0, 0); return; }
-      fs.manual = 'fav'; fs.editFav = f.id; fs.pick = null; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) n.focus(); } return;
+      fs.manual = 'fav'; fs.editFav = f.id; fs.copyFav = null; fs.pick = null; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) n.focus(); } return;
+    }
+    case 'favcopy': {
+      const f = F.favs[+ds.i]; if (!f) return;
+      if (f.items) { S.fav.draft = {id: null, name: f.name + ' (copy)', meal: f.meal || 'Lunch', recipe: typeof f.recipe === 'string' && !/^recipes\\/.test(f.recipe) ? f.recipe : '', servings: f.servings || 0, items: f.items.map(x => ({...x}))}; render(); window.scrollTo(0, 0); return; }
+      fs.manual = 'fav'; fs.editFav = null; fs.copyFav = f.id; fs.pick = null; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) { n.focus(); n.select(); } } return;
     }
     case 'recipeview': { const el = $('#favsel'), f = ds.i != null ? F.favs[+ds.i] : (el && el.value !== '' ? F.favs[+el.value] : null); if (f) showRecipe(f); else if (el) el.focus(); return; }
     case 'recipephoto': {
@@ -1767,7 +1772,7 @@ function foodAct(a, ds) {
     case 'recipemacros': return recipeMacros();
     case 'recipeclose': { const o = $('#rcpov'); if (o) o.remove(); return; }
     case 'favrm': { const f = F.favs[+ds.i]; if (!f || !window.confirm('Delete the favorite “' + f.name + '”?')) return; F.favs.splice(+ds.i, 1); F.favTomb.push(f.id); foodPaintFavs(); return foodDirty(); }
-    case 'favnew': fs.manual = 'fav'; fs.editFav = null; fs.pick = null; fs.err = ''; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) n.focus(); } return;
+    case 'favnew': fs.manual = 'fav'; fs.editFav = null; fs.copyFav = null; fs.pick = null; fs.err = ''; fs.results = null; foodPaintRes(); { const n = $('#manualform input[name=name]'); if (n) n.focus(); } return;
     case 'qtyup': case 'qtydn': {
       const e = F.entries.find(x => x.id === ds.id); if (!e || !e.u) return;
       e.qty = rnd((e.qty || 1) + (a === 'qtyup' ? 1 : -1), 2);
@@ -2161,7 +2166,7 @@ function favListPaint() {
   if (!F.favs.length) { h.innerHTML = '<p class="note" style="padding:6px 0">No favorites yet. Make one below: build a meal, type a single food, or look one up.</p>'; return; }
   h.innerHTML = F.favs.map((f, i) => `<div class="favrow"><div><b>${esc(f.name)}</b> <span class="rk">${n0(f.kcal)} Cal${f.meal ? ' · ' + esc(f.meal) : ''}</span>
     <small>${f.items ? f.items.map(x => esc(x.name) + ' ' + n0(x.kcal)).join(' · ') : (f.amt ? 'One serving: ' + esc(f.amt) + ' · ' : '') + 'P ' + rnd(f.p) + ' C ' + rnd(f.c) + ' F ' + rnd(f.f)}</small></div>
-    <div class="favact">${f.recipe ? `<button class="btn" data-fa="recipeview" data-i="${i}">Recipe</button>` : ''}<button class="btn" data-fa="favedit" data-i="${i}">Edit</button><button class="btn" data-fa="favrm" data-i="${i}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div>`).join('');
+    <div class="favact">${f.recipe ? `<button class="btn" data-fa="recipeview" data-i="${i}">Recipe</button>` : ''}<button class="btn" data-fa="favcopy" data-i="${i}">Copy</button><button class="btn" data-fa="favedit" data-i="${i}">Edit</button><button class="btn" data-fa="favrm" data-i="${i}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div>`).join('');
 }
 function favBuildPaint() {
   const h = $('#favbuild'); if (!h) return;
@@ -2183,7 +2188,7 @@ function favScreen() {
     foodLoad().then(() => { foodReady = true; if (S.view === 'fav') render(); }).catch(() => { F = emptyF(); S.food.save = 'Sign in again to load your favorites.'; foodReady = true; if (S.view === 'fav') render(); });
     return;
   }
-  const dr = S.fav.draft; S.food.target = dr ? 'draft' : 'fav'; S.food.pick = null; S.food.results = null; S.food.manual = false; S.food.editFav = null; S.food.err = '';
+  const dr = S.fav.draft; S.food.target = dr ? 'draft' : 'fav'; S.food.pick = null; S.food.results = null; S.food.manual = false; S.food.editFav = null; S.food.copyFav = null; S.food.err = '';
   app.innerHTML = `<section class="first"><p style="margin:0 0 6px"><a href="#">← Back to Health log</a></p><h2>Favorites</h2>
     <p class="lede">Tap Edit to change one, or build a new one. Favorites show as one-tap chips in the Food section.</p>
     <div id="favlist"></div><div style="height:22px"></div><div id="favbuild"></div>
